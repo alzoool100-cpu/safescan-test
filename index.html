@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SafeScan - تواصل مع مالك السيارة</title>
+    <title>واجن - تواصل مع مالك السيارة</title>
     <link rel="stylesheet" href="base.css">
     <link rel="manifest" href="/manifest.json">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap">
@@ -119,6 +119,27 @@
         .v-footer-links a { color:var(--text-muted); text-decoration:none; }
         .v-footer-links a + a::before { content:" · "; }
         @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── WAQEN banners (open case / owner status) ── */
+        .w-banner { display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:14px; margin:0 0 14px; text-align:right; }
+        .w-banner-text { flex:1; display:flex; flex-direction:column; gap:3px; min-width:0; }
+        .w-banner-text strong { font-size:14px; }
+        .w-banner-text span { font-size:12px; opacity:.85; }
+        .w-banner-resume { background:#EFF6FF; border:1.5px solid #BFDBFE; color:#1E3A8A; }
+        .w-banner-status { background:#FFFBEB; border:1.5px solid #FDE68A; color:#78350F; }
+        .w-banner-btn { background:#1E3A8A; color:#fff; border:none; border-radius:10px; padding:9px 12px; font-weight:700; font-size:13px; cursor:pointer; flex-shrink:0; font-family:inherit; }
+        html.dark-mode .w-banner-resume { background:#172554; border-color:#1E40AF; color:#DBEAFE; }
+        html.dark-mode .w-banner-status { background:#422006; border-color:#92400E; color:#FEF3C7; }
+        html.dark-mode .w-banner-btn { background:#3B82F6; }
+
+        /* ── Direct emergency numbers ── */
+        .w-emergency { margin:14px 0 10px; text-align:center; }
+        .w-emergency-title { font-size:12px; color:var(--text-muted); margin:0 0 8px; }
+        .w-emergency-row { display:flex; gap:8px; }
+        .w-em-btn { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:9px 4px; border-radius:12px; background:#FEF2F2; border:1.5px solid #FECACA; color:#B91C1C; text-decoration:none; }
+        .w-em-btn strong { font-size:17px; }
+        .w-em-btn span { font-size:11px; }
+        html.dark-mode .w-em-btn { background:#450A0A; border-color:#7F1D1D; color:#FECACA; }
     </style>
 </head>
 <body>
@@ -148,7 +169,7 @@
         <span class="logo-icon">
             <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </span>
-        <span class="logo-text">SafeScan</span>
+        <span class="logo-text">WAQEN</span>
         <span class="nfc-badge">NFC</span>
     </div>
 
@@ -186,6 +207,23 @@
     <div class="safety-note">
         <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         <span data-key="safe_message">رسالتك آمنة · رقمك مخفي إلا باختيارك</span>
+    </div>
+
+    <!-- Open case: visitor already contacted this car within the last hour -->
+    <div id="resumeBanner" class="w-banner w-banner-resume" style="display:none;">
+        <div class="w-banner-text">
+            <strong>لديك تواصل مفتوح مع هذه السيارة</strong>
+            <span>أرسلت رسالة قبل قليل، تابِع الرد من هنا</span>
+        </div>
+        <button class="w-banner-btn" onclick="resumeCase()">تابِع المحادثة</button>
+    </div>
+
+    <!-- Owner status (e.g. temporary parking) -->
+    <div id="ownerStatusBanner" class="w-banner w-banner-status" style="display:none;">
+        <div class="w-banner-text">
+            <strong id="ownerStatusNote"></strong>
+            <span id="ownerStatusTime"></span>
+        </div>
     </div>
 
     <!-- Step 1: contact method -->
@@ -286,8 +324,18 @@
             <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
         </div>
         <div class="v-promo-text">
-            <p data-key="get_sticker_desc">جهّز سيارتك بملصق SafeScan الذكي</p>
+            <p data-key="get_sticker_desc">جهّز سيارتك بملصق واجن الذكي</p>
             <button data-key="get_sticker" onclick="showToast('المتجر قريباً!')">احصل على ملصقك الآن ←</button>
+        </div>
+    </div>
+
+    <!-- Direct emergency numbers -->
+    <div class="w-emergency">
+        <p class="w-emergency-title">في حالة طوارئ (حريق، طفل داخل السيارة، حادث) اتصل مباشرة:</p>
+        <div class="w-emergency-row">
+            <a href="tel:911" class="w-em-btn"><strong>911</strong><span>الطوارئ الموحد</span></a>
+            <a href="tel:997" class="w-em-btn"><strong>997</strong><span>الإسعاف</span></a>
+            <a href="tel:998" class="w-em-btn"><strong>998</strong><span>الدفاع المدني</span></a>
         </div>
     </div>
 
@@ -342,6 +390,77 @@ let lastOwnerResponse = '';
 let contactMethod = 'all';
 let currentStep = 'method';
 
+/* ── Open case: lets the visitor resume after a refresh or a second scan ── */
+const CASE_KEY = 'waqen_case_' + stickerToken;
+const CASE_TTL_MS = 60 * 60 * 1000; // same as the chat link validity (1 hour)
+
+function saveOpenCase(token) {
+    try { localStorage.setItem(CASE_KEY, JSON.stringify({ t: token, ts: Date.now() })); } catch (e) {}
+}
+
+function getOpenCase() {
+    try {
+        const c = JSON.parse(localStorage.getItem(CASE_KEY) || 'null');
+        if (c && c.t && Date.now() - c.ts < CASE_TTL_MS) return c;
+        localStorage.removeItem(CASE_KEY);
+    } catch (e) {}
+    return null;
+}
+
+function showResumeBanner() {
+    const banner = document.getElementById('resumeBanner');
+    if (banner && stickerToken && getOpenCase()) banner.style.display = 'flex';
+}
+
+function resumeCase() {
+    const c = getOpenCase();
+    if (!c) { document.getElementById('resumeBanner').style.display = 'none'; return; }
+    sessionStorage.setItem('safescan_session', c.t);
+    window.location.href = '/chat.html';
+}
+
+showResumeBanner();
+
+/* ── Owner status (temporary parking / short note) ── */
+let ownerStatusTimer = null;
+
+function renderOwnerStatus(note, until) {
+    const banner = document.getElementById('ownerStatusBanner');
+    if (!banner) return;
+    const untilMs = until ? Date.parse(until) : NaN;
+    const left = untilMs - Date.now();
+    if (!note || isNaN(untilMs) || left <= 0) {
+        banner.style.display = 'none';
+        if (ownerStatusTimer) { clearInterval(ownerStatusTimer); ownerStatusTimer = null; }
+        return;
+    }
+    document.getElementById('ownerStatusNote').textContent = 'صاحب السيارة: ' + note;
+    const mins = Math.ceil(left / 60000);
+    let timeText;
+    if (mins <= 60) {
+        timeText = 'يرجع خلال ' + mins + ' دقيقة تقريباً · تقدر ترسل له رسالة إذا الأمر مستعجل';
+    } else {
+        const d = new Date(untilMs);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        timeText = 'حتى الساعة ' + hh + ':' + mm + ' · تقدر ترسل له رسالة إذا الأمر مستعجل';
+    }
+    document.getElementById('ownerStatusTime').textContent = timeText;
+    banner.style.display = 'flex';
+}
+
+async function loadOwnerStatus(vehicleId) {
+    // Separate query so the page keeps working even before the new columns exist
+    try {
+        const { data, error } = await supabaseClient.from('vehicles')
+            .select('status_note, status_until').eq('id', vehicleId).maybeSingle();
+        if (error || !data) return;
+        renderOwnerStatus(data.status_note, data.status_until);
+        if (ownerStatusTimer) clearInterval(ownerStatusTimer);
+        ownerStatusTimer = setInterval(() => renderOwnerStatus(data.status_note, data.status_until), 30000);
+    } catch (e) {}
+}
+
 function getVisitorFingerprint() {
     const data = [navigator.userAgent, screen.width, screen.height, navigator.language, new Date().getTimezoneOffset()].join('|');
     return btoa(data).substring(0, 24);
@@ -372,6 +491,7 @@ async function loadVehicleData() {
         contactMethod = vehicleData.contact_method;
         showVehicleInfo();
         showMethodStep();
+        loadOwnerStatus(sticker.vehicle_id);
     } catch(e) {}
 }
 
@@ -585,6 +705,7 @@ async function sendMessage(skipAccidentCheck) {
         if (pushData.error === 'owner_inactive') { errEl.textContent = '❌ ' + (t('owner_unavailable') || t('owner_stopped')); if (labelEl) labelEl.textContent = 'إرسال'; if (sendBtn) sendBtn.disabled = false; return; }
         if (!pushData.session_token) { errEl.textContent = '❌ ' + t('send_failed'); if (labelEl) labelEl.textContent = 'إرسال'; if (sendBtn) sendBtn.disabled = false; return; }
         currentSessionToken = pushData.session_token;
+        saveOpenCase(currentSessionToken);
         quota.count++;
         localStorage.setItem(quotaKey, JSON.stringify(quota));
         waitingForReply = true;

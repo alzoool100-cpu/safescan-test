@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SafeScan - لوحة التحكم</title>
+    <title>واجن - لوحة التحكم</title>
     <link rel="stylesheet" href="base.css">
     <link rel="manifest" href="/manifest.json">
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -159,12 +159,27 @@
         .contact-check-row input[type="checkbox"] { width:18px; height:18px; accent-color:var(--color-primary); cursor:pointer; }
         /* ── Nav SVG icons ── */
         .nav-svg { width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin-bottom:2px; }
+
+        /* ── WAQEN: quick replies + car status ── */
+        .w-quick-replies { display:flex; gap:6px; overflow-x:auto; padding:8px 14px 0; background:var(--bg-card); border-top:1px solid var(--border-color); flex-shrink:0; }
+        .w-chip { flex-shrink:0; border:1.5px solid var(--border-color); background:var(--bg-tag); color:var(--text-primary); border-radius:99px; padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer; font-family:inherit; touch-action:manipulation; white-space:nowrap; }
+        .w-chip:active { transform:scale(0.97); }
+        .w-chip-main { background:var(--color-primary); color:#fff; border-color:var(--color-primary); }
+        .w-chip-clear { color:#B91C1C; border-color:#FECACA; background:transparent; }
+        .w-status-card { padding:14px 16px; margin-top:12px; }
+        .w-status-head { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; }
+        .w-status-current { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:12px; background:#FFFBEB; border:1.5px solid #FDE68A; color:#78350F; font-size:13px; font-weight:600; margin-bottom:10px; }
+        html.dark-mode .w-status-current { background:#422006; border-color:#92400E; color:#FEF3C7; }
+        .w-chip-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+        .w-status-custom { display:flex; gap:6px; align-items:center; }
+        .w-status-custom input { flex:1; min-width:0; border:1.5px solid var(--border-color); background:var(--bg-input); color:var(--text-primary); border-radius:10px; padding:8px 10px; font-size:13px; font-family:inherit; }
+        .w-status-custom select { border:1.5px solid var(--border-color); background:var(--bg-input); color:var(--text-primary); border-radius:10px; padding:8px 6px; font-size:13px; font-family:inherit; }
     </style>
 </head>
 <body>
 
 <div id="homePage" class="page active">
-    <div class="header" style="margin-bottom:12px;"><div class="logo"><span class="logo-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span class="logo-text">SafeScan</span></div><div class="car-badge" id="vehicleName" style="display:none"><span data-key="vehicle_default">سيارتي</span></div></div>
+    <div class="header" style="margin-bottom:12px;"><div class="logo"><span class="logo-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span class="logo-text">WAQEN</span></div><div class="car-badge" id="vehicleName" style="display:none"><span data-key="vehicle_default">سيارتي</span></div></div>
     <div class="card" style="padding:0;overflow:hidden;">
         <div class="profile-card">
             <!-- Hero: avatar right + info left (RTL) -->
@@ -252,6 +267,36 @@
         </div>
         <div style="border-top:1px solid var(--border-color);padding:12px 16px;">
             <div id="lastMessage" style="color:var(--text-secondary);font-size:13px;" data-key="last_message_none">لا توجد رسائل حالياً</div>
+        </div>
+    </div>
+
+    <!-- Car status / temporary parking: whoever scans sees it first -->
+    <div class="card w-status-card">
+        <div class="w-status-head">
+            <div style="font-weight:700;font-size:15px;">حالة السيارة</div>
+            <div style="font-size:12px;color:var(--text-muted);">من يمسح الملصق يراها أولاً، وتنتهي تلقائياً</div>
+        </div>
+        <div id="ownerStatusCurrent" class="w-status-current" style="display:none;">
+            <span id="ownerStatusCurrentText"></span>
+            <button class="w-chip w-chip-clear" onclick="clearOwnerStatus()">إلغاء الحالة</button>
+        </div>
+        <div class="w-chip-row">
+            <button class="w-chip" onclick="setOwnerStatus('في المسجد، أرجع بعد الصلاة', 15)">صلاة · 15 د</button>
+            <button class="w-chip" onclick="setOwnerStatus('مشوار قريب', 10)">مشوار · 10 د</button>
+            <button class="w-chip" onclick="setOwnerStatus('أوصل الأطفال للمدرسة', 15)">مدرسة · 15 د</button>
+            <button class="w-chip" onclick="setOwnerStatus('في اجتماع، الرسائل فقط', 60)">اجتماع · ساعة</button>
+        </div>
+        <div class="w-status-custom">
+            <input id="ownerStatusInput" type="text" maxlength="60" placeholder="حالة خاصة، مثل: في المستشفى">
+            <select id="ownerStatusMinutes">
+                <option value="10">10 د</option>
+                <option value="20">20 د</option>
+                <option value="30" selected>30 د</option>
+                <option value="60">ساعة</option>
+                <option value="120">ساعتان</option>
+                <option value="240">4 ساعات</option>
+            </select>
+            <button class="w-chip w-chip-main" onclick="setCustomOwnerStatus()">تفعيل</button>
         </div>
     </div>
 </div>
@@ -525,6 +570,13 @@
         </div>
     </div>
     <div class="conv-messages" id="convMessages"></div>
+    <!-- One-tap replies: the visitor sees them instantly -->
+    <div class="w-quick-replies">
+        <button class="w-chip" onclick="quickReply('جاي خلال دقيقتين')">جاي خلال دقيقتين</button>
+        <button class="w-chip" onclick="quickReply('جاي خلال 5 دقائق')">جاي خلال 5 دقائق</button>
+        <button class="w-chip" onclick="quickReply('جاي خلال 10 دقائق')">جاي خلال 10 دقائق</button>
+        <button class="w-chip" onclick="quickReply('شكراً على التنبيه، تم')">شكراً، تم</button>
+    </div>
     <div class="conv-reply-area">
         <textarea id="convReplyText" placeholder="اكتب ردك..." rows="1"
             style="flex:1;resize:none;min-height:42px;max-height:120px;border-radius:22px;padding:10px 16px;border:1.5px solid var(--border-color);background:var(--bg-input);color:var(--text-primary);font-size:14px;line-height:1.4;font-family:inherit;"
@@ -643,6 +695,7 @@
         const {data:vehicles}=await supabaseClient.from('vehicles').select('*').eq('user_id',user.id).limit(1);
         if(vehicles?.length){
             currentVehicle=vehicles[0]; active=currentVehicle.is_active;
+            renderOwnerStatusCard();
             const isShowImage = currentVehicle?.show_image ?? true;
             if (document.getElementById('showImageToggle')) document.getElementById('showImageToggle').checked = isShowImage;
             updateHomeImageCell(isShowImage);
@@ -705,7 +758,7 @@
         const banner = document.createElement('div');
         banner.id = 'installBanner';
         banner.style.cssText = 'position:fixed;bottom:74px;left:12px;right:12px;background:var(--color-primary);color:white;border-radius:16px;padding:14px 16px;z-index:9998;box-shadow:0 4px 20px rgba(0,0,0,0.3);display:flex;align-items:flex-start;gap:12px;animation:slideDown 0.4s ease;';
-        banner.innerHTML = `<div style="flex:1;"><div style="font-weight:700;font-size:14px;margin-bottom:5px;">أضف SafeScan لشاشتك الرئيسية</div><div style="font-size:12px;opacity:0.9;line-height:1.5;">${instructions}</div><div style="font-size:11px;opacity:0.75;margin-top:6px;">إشعارات فورية وأداء أفضل بكثير</div></div><button onclick="dismissInstallPrompt()" style="background:rgba(255,255,255,0.2);border:none;color:white;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:18px;flex-shrink:0;line-height:1;">✕</button>`;
+        banner.innerHTML = `<div style="flex:1;"><div style="font-weight:700;font-size:14px;margin-bottom:5px;">أضف واجن لشاشتك الرئيسية</div><div style="font-size:12px;opacity:0.9;line-height:1.5;">${instructions}</div><div style="font-size:11px;opacity:0.75;margin-top:6px;">إشعارات فورية وأداء أفضل بكثير</div></div><button onclick="dismissInstallPrompt()" style="background:rgba(255,255,255,0.2);border:none;color:white;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:18px;flex-shrink:0;line-height:1;">✕</button>`;
         document.body.appendChild(banner);
     }
 
@@ -937,6 +990,9 @@
             const statusPill = log.status==='pending'
                 ? `<span style="background:#fef9c3;color:#854d0e;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">${safeT('new_msgs')}</span>`
                 : `<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">${safeT('replied_msgs')}</span>`;
+            const resolvedPill = log.visitor_resolved === true
+                ? ` <span style="background:#dbeafe;color:#1e3a8a;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">✅ الزائر أكد الحل</span>`
+                : '';
             const blockLabel = isBlocked ? safeT('unblock_visitor') : safeT('block_visitor');
             const blockFn = isBlocked ? 'unblockVisitor' : 'blockVisitor';
             const blockBtn = log.visitor_fingerprint
@@ -944,7 +1000,7 @@
                 : '';
             html += `<div class="inbox-item" onclick="openConversation('${log.id}')">
                 <div class="inbox-msg-preview">"${escapeHtml(log.visitor_message?.substring(0,60)||'')}"</div>
-                <div class="inbox-meta">${smartDate(log.created_at)} ${statusPill}</div>
+                <div class="inbox-meta">${smartDate(log.created_at)} ${statusPill}${resolvedPill}</div>
                 <div class="inbox-actions">
                     <button class="iaction" onclick="event.stopPropagation();showPhoneToVisitor('${log.id}')">${safeT('show_phone_label')||'إظهار رقمي'}</button>
                     ${blockBtn}
@@ -1044,6 +1100,52 @@ function linkifyPhone(text){ const escaped = escapeHtml(text); return escaped.re
     function translateMsg(el){ const text = el.dataset.text; window.open('https://translate.google.com/m?sl=auto&tl=ar&q=' + encodeURIComponent(text), '_blank'); }
     function translateMsgEn(el){ const text = el.dataset.text; window.open('https://translate.google.com/m?sl=ar&tl=en&q=' + encodeURIComponent(text), '_blank'); }
     function closeConversation(){document.getElementById('conversationPage').classList.remove('active');selectedMessageId=null;}
+    /* ── WAQEN: one-tap replies ── */
+    function quickReply(text){
+        const ta = document.getElementById('convReplyText');
+        if(!ta || !selectedMessageId) return;
+        ta.value = text;
+        sendReplyFromConv();
+    }
+
+    /* ── WAQEN: car status / temporary parking ── */
+    function renderOwnerStatusCard(){
+        const box = document.getElementById('ownerStatusCurrent');
+        if(!box || !currentVehicle) return;
+        const note = currentVehicle.status_note;
+        const untilMs = currentVehicle.status_until ? Date.parse(currentVehicle.status_until) : NaN;
+        const left = untilMs - Date.now();
+        if(!note || isNaN(untilMs) || left <= 0){ box.style.display='none'; return; }
+        const mins = Math.ceil(left/60000);
+        const timeText = mins <= 60 ? ('باقي ' + mins + ' دقيقة') : ('حتى ' + new Date(untilMs).toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'}));
+        document.getElementById('ownerStatusCurrentText').textContent = 'الحالة الآن: ' + note + ' · ' + timeText;
+        box.style.display='flex';
+    }
+    async function saveOwnerStatus(note, until){
+        if(!currentVehicle) return false;
+        const {error} = await supabaseClient.from('vehicles').update({status_note: note, status_until: until}).eq('id', currentVehicle.id);
+        if(error){ console.error('status update error:', error.message); showToast('❌ تعذّر حفظ الحالة. تأكد من تحديث قاعدة البيانات'); return false; }
+        currentVehicle.status_note = note; currentVehicle.status_until = until;
+        renderOwnerStatusCard();
+        return true;
+    }
+    async function setOwnerStatus(note, minutes){
+        const until = new Date(Date.now() + minutes*60000).toISOString();
+        if(await saveOwnerStatus(note, until)) showToast('✅ تم تفعيل الحالة');
+    }
+    async function setCustomOwnerStatus(){
+        const input = document.getElementById('ownerStatusInput');
+        const note = (input.value || '').trim().substring(0,60);
+        if(!note){ showToast('اكتب الحالة أولاً'); input.focus(); return; }
+        const minutes = parseInt(document.getElementById('ownerStatusMinutes').value, 10) || 30;
+        await setOwnerStatus(note, minutes);
+        input.value='';
+    }
+    async function clearOwnerStatus(){
+        if(await saveOwnerStatus(null, null)) showToast('✅ تم إلغاء الحالة');
+    }
+    setInterval(renderOwnerStatusCard, 30000);
+
     async function sendReplyFromConv(){
         const ta = document.getElementById('convReplyText');
         const reply = ta.value.trim();

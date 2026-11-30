@@ -93,7 +93,7 @@ exports.handler = async (event) => {
         app_id: process.env.ONESIGNAL_APP_ID,
         target_channel: 'push',
         ...targeting,
-        headings: { en: '🚗 SafeScan', ar: '🚗 SafeScan' },
+        headings: { en: '🚗 WAQEN', ar: '🚗 واجن' },
         contents: { en: pushBody, ar: pushBody },
         url: `${process.env.APP_BASE_URL || 'https://calm-chebakia-9ddff4.netlify.app'}/dashboard.html?ns=1`,
         priority: 10,

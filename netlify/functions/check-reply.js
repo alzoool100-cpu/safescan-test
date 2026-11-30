@@ -24,7 +24,20 @@ exports.handler = async (event) => {
 
     if (!data) return { statusCode: 200, headers, body: JSON.stringify({ found: false }) };
 
+    // Resolution fields are read separately so this keeps working before the new columns exist
+    let resolution = { visitor_resolved: null, visitor_rating: null };
+    try {
+      const { data: r, error: rErr } = await supabase
+        .from('scan_logs')
+        .select('visitor_resolved, visitor_rating')
+        .eq('session_token', token)
+        .maybeSingle();
+      if (!rErr && r) resolution = r;
+    } catch (e) {}
+
     return { statusCode: 200, headers, body: JSON.stringify({
+      visitor_resolved: resolution.visitor_resolved,
+      visitor_rating: resolution.visitor_rating,
       found: true,
       visitor_message: data.visitor_message,
       owner_response: data.owner_response || null,
