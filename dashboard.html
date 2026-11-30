@@ -1306,6 +1306,20 @@ function linkifyPhone(text){ const escaped = escapeHtml(text); return escaped.re
             } catch(e) { resolve(file); }
         });
     }
+    // Remove the previous photo file from storage (only inside this user's own folder)
+    async function deleteOldVehicleImage(oldUrl, newPath){
+        try {
+            if (!oldUrl) return;
+            const marker = '/vehicle-images/';
+            const i = oldUrl.indexOf(marker);
+            if (i < 0) return;
+            const oldPath = decodeURIComponent(oldUrl.slice(i + marker.length).split('?')[0]);
+            if (!oldPath || oldPath === newPath) return;
+            if (!oldPath.startsWith(`vehicles/${currentUser.id}/`)) return;
+            const { error } = await supabaseClient.storage.from('vehicle-images').remove([oldPath]);
+            if (error) console.warn('old image not removed:', error.message);
+        } catch(e) { console.warn('old image cleanup skipped:', e); }
+    }
     let _imgUploading = false;
     async function uploadVehicleImage(file){
         if (_imgUploading) return false;
@@ -1336,7 +1350,9 @@ function linkifyPhone(text){ const escaped = escapeHtml(text); return escaped.re
                 setImgStatus('❌ رُفعت الصورة لكن لم يُحفظ رابطها: ' + (imgDbError?.message || 'لا توجد صلاحية تعديل'), 'var(--color-danger)');
                 return false;
             }
+            const oldUrl = currentVehicle.image_url;
             currentVehicle.image_url = urlData.publicUrl;
+            deleteOldVehicleImage(oldUrl, filePath);
             const homeImg = document.getElementById('homeAvatarImg');
             if (homeImg) {
                 homeImg.onerror = () => setImgStatus('⚠️ الصورة حُفظت لكن تعذّر عرضها', 'var(--color-warning)');
