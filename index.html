@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap">
     <style>
         /* ── Base ── */
-        body { font-family:'Cairo','Tajawal',system-ui,sans-serif; background:var(--c-page); padding:0; margin:0; }
+        body { font-family:'Cairo','Tajawal',system-ui,sans-serif; background:var(--c-page); padding:0; margin:0; display:block; }
         :root { --c-page:#EBF0FA; }
         html.dark-mode { --c-page:#0d1520; }
         @media (prefers-color-scheme:dark) { :root:not([data-theme="light"]):not(.dark-mode) { --c-page:#0d1520; } }
@@ -19,7 +19,7 @@
         #darkModeToggle svg { width:18px; height:18px; stroke:rgba(255,255,255,.9); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 
         /* ── Curved hero ── */
-        .c-hero { background:linear-gradient(150deg,#0C2040 0%,#1B3D70 65%,#0E2A55 100%); border-radius:0 0 40px 40px; padding:20px 20px 64px; position:relative; overflow:hidden; }
+        .c-hero { background:linear-gradient(150deg,#0C2040 0%,#1B3D70 65%,#0E2A55 100%); border-radius:0 0 40px 40px; padding:62px 20px 64px; position:relative; overflow:hidden; }
         .c-glow { position:absolute; inset:0; background:radial-gradient(ellipse 70% 80% at 30% 110%,rgba(59,130,246,.22) 0%,transparent 60%); pointer-events:none; }
         .c-deco { position:absolute; bottom:-8px; right:-10px; font-size:120px; font-weight:900; color:rgba(255,255,255,.04); pointer-events:none; user-select:none; line-height:1; font-family:'Cairo',sans-serif; }
 
@@ -57,7 +57,7 @@
         .v-chip svg { width:11px; height:11px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; flex-shrink:0; }
 
         /* ── Main card ── */
-        .card { padding:20px 16px; max-width:400px; margin-top:16px; position:relative; z-index:1; }
+        .card { padding:20px 16px; max-width:400px; width:calc(100% - 24px); margin:-40px auto 24px; position:relative; z-index:1; }
 
         /* ── Page title row ── */
         .page-title-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
@@ -407,9 +407,28 @@ function getOpenCase() {
     return null;
 }
 
-function showResumeBanner() {
+async function showResumeBanner() {
     const banner = document.getElementById('resumeBanner');
-    if (banner && stickerToken && getOpenCase()) banner.style.display = 'flex';
+    const c = getOpenCase();
+    if (!banner || !stickerToken || !c) return;
+    try {
+        const res = await fetch('/.netlify/functions/check-reply', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: c.t })
+        });
+        const d = await res.json();
+        // Case finished: the visitor confirmed it, rated it, or it no longer exists
+        if (!d.found || d.visitor_resolved === true || d.visitor_rating) {
+            localStorage.removeItem(CASE_KEY);
+            return;
+        }
+        if (d.owner_response) {
+            banner.querySelector('strong').textContent = 'صاحب السيارة رد على رسالتك';
+            banner.querySelector('.w-banner-text span').textContent = 'اضغط لعرض الرد';
+            banner.querySelector('.w-banner-btn').textContent = 'اعرض الرد';
+        }
+    } catch (e) {}
+    banner.style.display = 'flex';
 }
 
 function resumeCase() {
