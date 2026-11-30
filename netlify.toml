@@ -3,6 +3,10 @@
   publish   = "."
   functions = "netlify/functions"
 
+# Every 2 minutes: tell owners whose car status just ended, and offer to extend it
+[functions."status-expiry"]
+  schedule = "*/2 * * * *"
+
 [[headers]]
   for = "/OneSignalSDKWorker.js"
   [headers.values]
