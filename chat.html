@@ -297,9 +297,21 @@
         box.style.display = 'block';
     }
 
+    // Once the visitor confirms the outcome, the scan page stops offering to "resume"
+    function clearOpenCase() {
+        try {
+            Object.keys(localStorage).forEach(k => {
+                if (k.indexOf('waqen_case_') !== 0) return;
+                const c = JSON.parse(localStorage.getItem(k) || 'null');
+                if (c && c.t === sessionToken) localStorage.removeItem(k);
+            });
+        } catch (e) {}
+    }
+
     async function answerResolved(yes) {
         const ok = await postResolution({ resolved: yes });
         if (!ok) return;
+        if (yes) clearOpenCase();
         resolveState = yes ? 'yes' : 'no';
         renderResolveBox({});
     }
@@ -307,6 +319,7 @@
     async function rateCase(r) {
         const ok = await postResolution({ rating: r });
         if (!ok) return;
+        clearOpenCase();
         resolveState = 'rated';
         renderResolveBox({});
     }
