@@ -56,6 +56,7 @@
     </script>
     <style>
         :root { --nav-height: 70px; }
+        html, body { overscroll-behavior-y: contain; }
         body { padding-bottom: calc(var(--nav-height) + 20px); display: block; min-height: 100vh; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
         .page { display: none; max-width: 480px; margin: 0 auto; width: 100%; }
         .page.active { display: block; }
@@ -469,6 +470,7 @@
         <div id="editSection">
             <label style="font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span data-key="vehicle_img_setting"> صورة المركبة</span></label>
             <input type="file" id="editVehicleImage" accept="image/*" onchange="previewEditImage(event)" style="margin-bottom:8px;margin-top:4px;">
+            <div id="imgUploadStatus" style="display:none;font-size:13px;font-weight:600;margin:0 0 8px;"></div>
             <img id="editImagePreview" style="width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-bottom:12px;display:none;">
             <label style="font-size:13px;color:var(--text-secondary);" data-key="vehicle_name_label">اسم المركبة</label>
             <input type="text" id="editCarName" class="edit-input" placeholder="اسم المركبة">
@@ -1211,41 +1213,7 @@ function linkifyPhone(text){ const escaped = escapeHtml(text); return escaped.re
     }
     async function saveProfile(){
         const imageFile = document.getElementById('editVehicleImage').files[0];
-if (imageFile && imageFile.size > 5 * 1024 * 1024) { showToast('❌ حجم الصورة يتجاوز 5MB'); return; }
-if (imageFile) {
-    const ext = imageFile.name.split('.').pop();
-    const filePath = `vehicles/${currentUser.id}/${Date.now()}.${ext}`;
-    const { error: uploadError } = await supabaseClient.storage
-        .from('vehicle-images')
-        .upload(filePath, imageFile, { upsert: true });
-    if (uploadError) {
-        console.error('image upload error:', uploadError);
-        showToast('❌ تعذّر رفع الصورة: ' + (uploadError.message || 'خطأ في التخزين'));
-        return;
-    }
-    const { data: urlData } = supabaseClient.storage
-        .from('vehicle-images')
-        .getPublicUrl(filePath);
-    const { error: imgDbError } = await supabaseClient.from('vehicles')
-        .update({ image_url: urlData.publicUrl })
-        .eq('id', currentVehicle.id);
-    if (imgDbError) {
-        console.error('image_url save error:', imgDbError);
-        showToast('❌ رُفعت الصورة لكن تعذّر حفظ رابطها: ' + (imgDbError.message || ''));
-        return;
-    }
-    currentVehicle.image_url = urlData.publicUrl;
-    document.getElementById('editImagePreview').src = urlData.publicUrl;
-    document.getElementById('editImagePreview').style.display = 'block';
-    // Show the new photo on the home card right away (no reload needed)
-    const homeImg = document.getElementById('homeAvatarImg');
-    if (homeImg) {
-        homeImg.onerror = () => showToast('⚠️ الصورة حُفظت لكن لا يمكن عرضها. تأكد أن مخزن الصور عام (public)');
-        homeImg.src = urlData.publicUrl; homeImg.style.display = 'block';
-        const emoji = document.getElementById('homeAvatarEmoji'); if (emoji) emoji.style.display = 'none';
-    }
-    document.getElementById('editVehicleImage').value = '';
-}
+        if (imageFile && !(await uploadVehicleImage(imageFile))) return;
         const carName = document.getElementById('editCarName').value.trim();
         const _sArL = _dAL.map(id=>document.getElementById(id)?.value||'').join('').trim();
         const _sEnL = _dEL.map(id=>document.getElementById(id)?.value||'').join('').trim();
@@ -1304,14 +1272,114 @@ if (imageFile) {
     const langSelectEl = document.getElementById('langSelect');
     if(langSelectEl && typeof setLanguage === 'function'){ langSelectEl.value = currentLang || 'ar'; langSelectEl.addEventListener('change', function(){ setLanguage(this.value); }); }
     function previewEditImage(event) {
-    const file = event.target.files[0];
-    const preview = document.getElementById('editImagePreview');
-    if (file) {
+        const file = event.target.files[0];
+        const preview = document.getElementById('editImagePreview');
+        if (!file) return;
         const reader = new FileReader();
         reader.onload = function(e) { preview.src = e.target.result; preview.style.display = 'block'; };
         reader.readAsDataURL(file);
+        // Save right away: choosing a photo is enough, no need to press "save"
+        uploadVehicleImage(file);
     }
-}
+    function setImgStatus(text, color){
+        const el = document.getElementById('imgUploadStatus');
+        if (!el) return;
+        el.textContent = text || ''; el.style.color = color || 'var(--text-secondary)';
+        el.style.display = text ? 'block' : 'none';
+    }
+    // Shrink big phone photos to a light JPEG (max 1280px) before upload
+    function compressImage(file){
+        return new Promise(resolve => {
+            try {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    const max = 1280, scale = Math.min(1, max / Math.max(img.width, img.height));
+                    const c = document.createElement('canvas');
+                    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    URL.revokeObjectURL(url);
+                    c.toBlob(b => resolve(b && b.size > 0 ? b : file), 'image/jpeg', 0.85);
+                };
+                img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+                img.src = url;
+            } catch(e) { resolve(file); }
+        });
+    }
+    let _imgUploading = false;
+    async function uploadVehicleImage(file){
+        if (_imgUploading) return false;
+        if (!currentVehicle || !currentUser) { setImgStatus('❌ لم يتم تحميل بيانات المركبة بعد، أعد المحاولة', 'var(--color-danger)'); return false; }
+        _imgUploading = true;
+        setImgStatus('⏳ جارٍ رفع الصورة…');
+        try {
+            const blob = await compressImage(file);
+            if (blob.size > 5 * 1024 * 1024) { setImgStatus('❌ حجم الصورة كبير جداً (أكثر من 5MB)', 'var(--color-danger)'); return false; }
+            const isJpeg = blob.type === 'image/jpeg';
+            const ext = isJpeg ? 'jpg' : ((file.name.split('.').pop() || 'jpg').toLowerCase());
+            const filePath = `vehicles/${currentUser.id}/${Date.now()}.${ext}`;
+            const { error: uploadError } = await supabaseClient.storage
+                .from('vehicle-images')
+                .upload(filePath, blob, { upsert: true, contentType: blob.type || 'image/jpeg' });
+            if (uploadError) {
+                console.error('image upload error:', uploadError);
+                setImgStatus('❌ تعذّر رفع الصورة: ' + (uploadError.message || 'خطأ في التخزين'), 'var(--color-danger)');
+                return false;
+            }
+            const { data: urlData } = supabaseClient.storage.from('vehicle-images').getPublicUrl(filePath);
+            const { data: upd, error: imgDbError } = await supabaseClient.from('vehicles')
+                .update({ image_url: urlData.publicUrl })
+                .eq('id', currentVehicle.id)
+                .select('id');
+            if (imgDbError || !upd || !upd.length) {
+                console.error('image_url save error:', imgDbError);
+                setImgStatus('❌ رُفعت الصورة لكن لم يُحفظ رابطها: ' + (imgDbError?.message || 'لا توجد صلاحية تعديل'), 'var(--color-danger)');
+                return false;
+            }
+            currentVehicle.image_url = urlData.publicUrl;
+            const homeImg = document.getElementById('homeAvatarImg');
+            if (homeImg) {
+                homeImg.onerror = () => setImgStatus('⚠️ الصورة حُفظت لكن تعذّر عرضها', 'var(--color-warning)');
+                homeImg.src = urlData.publicUrl; homeImg.style.display = 'block';
+                const emoji = document.getElementById('homeAvatarEmoji'); if (emoji) emoji.style.display = 'none';
+            }
+            document.getElementById('editVehicleImage').value = '';
+            setImgStatus('✅ تم حفظ الصورة', 'var(--color-success)');
+            return true;
+        } catch(e) {
+            console.error(e);
+            setImgStatus('❌ خطأ غير متوقع: ' + (e.message || e), 'var(--color-danger)');
+            return false;
+        } finally { _imgUploading = false; }
+    }
+
+    // ── Pull to refresh (works inside the installed app too, where the phone has none) ──
+    (function(){
+        let startY = null, pulling = false, dist = 0;
+        const bar = document.createElement('div');
+        bar.id = 'ptrBar';
+        bar.style.cssText = 'position:fixed;top:0;left:50%;transform:translate(-50%,-60px);z-index:9998;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border-color);border-radius:99px;padding:8px 16px;font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.15);transition:transform .15s;pointer-events:none;';
+        if (document.body) document.body.appendChild(bar); else document.addEventListener('DOMContentLoaded', () => document.body.appendChild(bar));
+        const overlayOpen = () => { const c = document.getElementById('conversationPage'); return c && getComputedStyle(c).display !== 'none'; };
+        window.addEventListener('touchstart', e => {
+            if (window.scrollY > 0 || overlayOpen() || e.touches.length !== 1) { startY = null; return; }
+            startY = e.touches[0].clientY; pulling = false; dist = 0;
+        }, { passive: true });
+        window.addEventListener('touchmove', e => {
+            if (startY === null) return;
+            dist = e.touches[0].clientY - startY;
+            if (dist <= 0 || window.scrollY > 0) { bar.style.transform = 'translate(-50%,-60px)'; pulling = false; return; }
+            pulling = true;
+            const shown = Math.min(dist / 2, 70);
+            bar.textContent = dist > 140 ? '↻ أفلت للتحديث' : '↓ اسحب للتحديث';
+            bar.style.transform = `translate(-50%,${shown - 50}px)`;
+        }, { passive: true });
+        window.addEventListener('touchend', () => {
+            if (pulling && dist > 140) { bar.textContent = '⏳ جارٍ التحديث…'; setTimeout(() => location.reload(), 150); }
+            else bar.style.transform = 'translate(-50%,-60px)';
+            startY = null; pulling = false; dist = 0;
+        });
+    })();
     initDashboard();
 
     // Play custom sound when app opened via notification tap (?ns=1)
