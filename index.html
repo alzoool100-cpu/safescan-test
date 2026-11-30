@@ -58,6 +58,7 @@
 
         /* ── Main card ── */
         .card { padding:20px 16px; max-width:400px; width:calc(100% - 24px); margin:-40px auto 24px; position:relative; z-index:1; }
+        body.has-plate .card { margin-top:14px; }
 
         /* ── Page title row ── */
         .page-title-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
@@ -577,6 +578,7 @@ function showVehicleInfo() {
         const el = document.getElementById('vehiclePlateBadge');
         el.innerHTML = _buildPlateBadge(vehicleData.plate_number);
         el.style.display = 'block';
+        document.body.classList.add('has-plate'); // the card moves down so the plate never covers it
     }
     const chips = [];
     if (showD && vehicleData.model && vehicleData.custom_name) chips.push({ icon: '<svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="12" rx="3"/><path d="M5 7l2.5-4h9L19 7"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg>', text: vehicleData.model });
