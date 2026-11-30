@@ -174,6 +174,8 @@
         .w-status-current { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:12px; background:#FFFBEB; border:1.5px solid #FDE68A; color:#78350F; font-size:13px; font-weight:600; margin-bottom:10px; }
         html.dark-mode .w-status-current { background:#422006; border-color:#92400E; color:#FEF3C7; }
         .w-chip-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+        .w-status-current.w-status-expired { flex-direction:column; align-items:stretch; background:#EFF6FF; border-color:#BFDBFE; color:#1E3A8A; }
+        html.dark-mode .w-status-current.w-status-expired { background:#172554; border-color:#1E40AF; color:#DBEAFE; }
         .w-status-custom { display:flex; gap:6px; align-items:center; }
         .w-status-custom input { flex:1; min-width:0; border:1.5px solid var(--border-color); background:var(--bg-input); color:var(--text-primary); border-radius:10px; padding:8px 10px; font-size:13px; font-family:inherit; }
         .w-status-custom select { border:1.5px solid var(--border-color); background:var(--bg-input); color:var(--text-primary); border-radius:10px; padding:8px 6px; font-size:13px; font-family:inherit; }
@@ -745,6 +747,14 @@
         await loadMessages();
         loadHomeStats();
         loadMyStickers();
+        // Links from the "status ended" notification
+        try {
+            const qp = new URLSearchParams(window.location.search);
+            const ext = parseInt(qp.get('extend') || '', 10);
+            if ([10,20,30,60].includes(ext)) { switchPage('home'); await extendOwnerStatus(ext); }
+            else if (qp.get('status_expired')) { switchPage('home'); renderOwnerStatusCard(); document.querySelector('.w-status-card')?.scrollIntoView({behavior:'smooth', block:'center'}); }
+            if (qp.has('extend') || qp.has('status_expired')) { history.replaceState(null, '', '/dashboard.html'); sessionStorage.setItem('waqen_page','home'); }
+        } catch(e) {}
         // Return the owner to the page they were on before a reload
         try {
             const lastPage = sessionStorage.getItem('waqen_page');
@@ -1125,19 +1135,55 @@ function linkifyPhone(text){ const escaped = escapeHtml(text); return escaped.re
         const note = currentVehicle.status_note;
         const untilMs = currentVehicle.status_until ? Date.parse(currentVehicle.status_until) : NaN;
         const left = untilMs - Date.now();
-        if(!note || isNaN(untilMs) || left <= 0){ box.style.display='none'; return; }
-        const mins = Math.ceil(left/60000);
-        const timeText = mins <= 60 ? ('باقي ' + mins + ' دقيقة') : ('حتى ' + new Date(untilMs).toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'}));
-        document.getElementById('ownerStatusCurrentText').textContent = 'الحالة الآن: ' + note + ' · ' + timeText;
+        box.innerHTML = '';
+        if(!note || isNaN(untilMs) || left < -30*60000){ box.style.display='none'; return; }
+        const label = document.createElement('span');
+        if(left > 0){
+            const mins = Math.ceil(left/60000);
+            const timeText = mins <= 60 ? ('باقي ' + mins + ' دقيقة') : ('حتى ' + new Date(untilMs).toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'}));
+            label.textContent = 'الحالة الآن: ' + note + ' · ' + timeText;
+            const clearBtn = document.createElement('button');
+            clearBtn.className = 'w-chip w-chip-clear'; clearBtn.textContent = 'إلغاء الحالة';
+            clearBtn.onclick = clearOwnerStatus;
+            box.classList.remove('w-status-expired');
+            box.append(label, clearBtn);
+        } else {
+            // Ended in the last 30 minutes: offer to extend
+            const ago = Math.max(1, Math.round(-left/60000));
+            label.textContent = 'انتهت حالة «' + note + '» قبل ' + ago + ' د · هل تريد التمديد؟';
+            const row = document.createElement('div');
+            row.className = 'w-chip-row'; row.style.margin = '8px 0 0';
+            [[10,'+10 د'],[20,'+20 د'],[30,'+30 د'],[60,'+ساعة']].forEach(([m,t]) => {
+                const b = document.createElement('button');
+                b.className = 'w-chip w-chip-main'; b.textContent = t;
+                b.onclick = () => extendOwnerStatus(m);
+                row.append(b);
+            });
+            const done = document.createElement('button');
+            done.className = 'w-chip w-chip-clear'; done.textContent = 'انتهيت';
+            done.onclick = clearOwnerStatus;
+            row.append(done);
+            box.classList.add('w-status-expired');
+            box.append(label, row);
+        }
         box.style.display='flex';
     }
     async function saveOwnerStatus(note, until){
         if(!currentVehicle) return false;
-        const {error} = await supabaseClient.from('vehicles').update({status_note: note, status_until: until}).eq('id', currentVehicle.id);
-        if(error){ console.error('status update error:', error.message); showToast('❌ تعذّر حفظ الحالة. تأكد من تحديث قاعدة البيانات'); return false; }
+        // Reset the "expiry push sent" flag; fall back if that column is not there yet
+        let res = await supabaseClient.from('vehicles').update({status_note: note, status_until: until, status_expiry_notified: false}).eq('id', currentVehicle.id);
+        if(res.error) res = await supabaseClient.from('vehicles').update({status_note: note, status_until: until}).eq('id', currentVehicle.id);
+        if(res.error){ console.error('status update error:', res.error.message); showToast('❌ تعذّر حفظ الحالة. تأكد من تحديث قاعدة البيانات'); return false; }
         currentVehicle.status_note = note; currentVehicle.status_until = until;
         renderOwnerStatusCard();
         return true;
+    }
+    async function extendOwnerStatus(minutes){
+        if(!currentVehicle || !currentVehicle.status_note){ showToast('لا توجد حالة لتمديدها'); return; }
+        const untilMs = currentVehicle.status_until ? Date.parse(currentVehicle.status_until) : 0;
+        const base = Math.max(Date.now(), isNaN(untilMs) ? 0 : untilMs);
+        const until = new Date(base + minutes*60000).toISOString();
+        if(await saveOwnerStatus(currentVehicle.status_note, until)) showToast('✅ تم التمديد ' + minutes + ' دقيقة');
     }
     async function setOwnerStatus(note, minutes){
         const until = new Date(Date.now() + minutes*60000).toISOString();
