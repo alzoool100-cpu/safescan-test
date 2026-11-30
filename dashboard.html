@@ -160,9 +160,6 @@
         /* ── Nav SVG icons ── */
         .nav-svg { width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin-bottom:2px; }
 
-        /* ── WAQEN: no accidental pull-to-refresh (it reloaded the page and jumped to Home) ── */
-        html, body { overscroll-behavior-y: contain; }
-
         /* ── WAQEN: quick replies + car status ── */
         .w-quick-replies { display:flex; gap:6px; overflow-x:auto; padding:8px 14px 0; background:var(--bg-card); border-top:1px solid var(--border-color); flex-shrink:0; }
         .w-chip { flex-shrink:0; border:1.5px solid var(--border-color); background:var(--bg-tag); color:var(--text-primary); border-radius:99px; padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer; font-family:inherit; touch-action:manipulation; white-space:nowrap; }
@@ -1221,16 +1218,33 @@ if (imageFile) {
     const { error: uploadError } = await supabaseClient.storage
         .from('vehicle-images')
         .upload(filePath, imageFile, { upsert: true });
-    if (!uploadError) {
-        const { data: urlData } = supabaseClient.storage
-            .from('vehicle-images')
-            .getPublicUrl(filePath);
-        await supabaseClient.from('vehicles')
-            .update({ image_url: urlData.publicUrl })
-            .eq('id', currentVehicle.id);
-        document.getElementById('editImagePreview').src = urlData.publicUrl;
-        document.getElementById('editImagePreview').style.display = 'block';
+    if (uploadError) {
+        console.error('image upload error:', uploadError);
+        showToast('❌ تعذّر رفع الصورة: ' + (uploadError.message || 'خطأ في التخزين'));
+        return;
     }
+    const { data: urlData } = supabaseClient.storage
+        .from('vehicle-images')
+        .getPublicUrl(filePath);
+    const { error: imgDbError } = await supabaseClient.from('vehicles')
+        .update({ image_url: urlData.publicUrl })
+        .eq('id', currentVehicle.id);
+    if (imgDbError) {
+        console.error('image_url save error:', imgDbError);
+        showToast('❌ رُفعت الصورة لكن تعذّر حفظ رابطها: ' + (imgDbError.message || ''));
+        return;
+    }
+    currentVehicle.image_url = urlData.publicUrl;
+    document.getElementById('editImagePreview').src = urlData.publicUrl;
+    document.getElementById('editImagePreview').style.display = 'block';
+    // Show the new photo on the home card right away (no reload needed)
+    const homeImg = document.getElementById('homeAvatarImg');
+    if (homeImg) {
+        homeImg.onerror = () => showToast('⚠️ الصورة حُفظت لكن لا يمكن عرضها. تأكد أن مخزن الصور عام (public)');
+        homeImg.src = urlData.publicUrl; homeImg.style.display = 'block';
+        const emoji = document.getElementById('homeAvatarEmoji'); if (emoji) emoji.style.display = 'none';
+    }
+    document.getElementById('editVehicleImage').value = '';
 }
         const carName = document.getElementById('editCarName').value.trim();
         const _sArL = _dAL.map(id=>document.getElementById(id)?.value||'').join('').trim();
