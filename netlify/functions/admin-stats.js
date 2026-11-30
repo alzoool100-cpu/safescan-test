@@ -389,6 +389,44 @@ exports.handler = async (event) => {
       return { statusCode: 200, headers: H, body: JSON.stringify({ ok: true }) };
     }
 
+    // Find (and optionally delete) photo files no vehicle uses any more
+    if (action === 'cleanup-images') {
+      const apply = event.httpMethod === 'POST';
+      const { data: vehicles, error: vErr } = await supabase.from('vehicles').select('image_url');
+      if (vErr) throw vErr;
+      const used = new Set();
+      for (const v of (vehicles || [])) {
+        const u = v.image_url || '';
+        const i = u.indexOf('/vehicle-images/');
+        if (i >= 0) used.add(decodeURIComponent(u.slice(i + 16).split('?')[0]));
+      }
+      const bucket = supabase.storage.from('vehicle-images');
+      const { data: folders, error: fErr } = await bucket.list('vehicles', { limit: 1000 });
+      if (fErr) throw fErr;
+      const orphans = [];
+      let total = 0;
+      for (const f of (folders || [])) {
+        if (f.id) continue; // a file directly under vehicles/, not a user folder
+        const { data: files } = await bucket.list(`vehicles/${f.name}`, { limit: 1000 });
+        for (const file of (files || [])) {
+          if (!file.id) continue;
+          total++;
+          const path = `vehicles/${f.name}/${file.name}`;
+          if (!used.has(path)) orphans.push(path);
+        }
+      }
+      let deleted = 0;
+      if (apply && orphans.length) {
+        for (let k = 0; k < orphans.length; k += 100) {
+          const chunk = orphans.slice(k, k + 100);
+          const { error: rErr } = await bucket.remove(chunk);
+          if (rErr) throw rErr;
+          deleted += chunk.length;
+        }
+      }
+      return { statusCode: 200, headers: H, body: JSON.stringify({ total, inUse: total - orphans.length, orphans: orphans.length, deleted }) };
+    }
+
     return { statusCode: 400, headers: H, body: JSON.stringify({ error: 'unknown action' }) };
 
   } catch (err) {

@@ -310,6 +310,38 @@ function qualitySection(q) {
         </div>`;
 }
 
+// ── Old car photos cleanup ──
+function imagesCleanupSection() {
+    return `<div class="section-block">
+        <div class="section-title">🖼️ صور السيارات القديمة</div>
+        <div id="imgCleanupBox" style="font-size:14px;line-height:1.8;">
+            صور غيّرها أصحابها وما زالت ملفاتها في المخزن.
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                <button class="btn-refresh" onclick="checkOldImages()">فحص</button>
+                <button class="btn-refresh" id="imgCleanupDel" style="display:none;background:var(--color-danger);color:#fff;" onclick="deleteOldImages()">حذف الصور غير المستخدمة</button>
+            </div>
+            <div id="imgCleanupResult" style="margin-top:8px;"></div>
+        </div></div>`;
+}
+window.checkOldImages = async function() {
+    const r = document.getElementById('imgCleanupResult');
+    r.textContent = '⏳ جارٍ الفحص…';
+    try {
+        const d = await adminFetch('cleanup-images');
+        r.textContent = `إجمالي الملفات: ${d.total} · مستخدمة: ${d.inUse} · غير مستخدمة: ${d.orphans}`;
+        document.getElementById('imgCleanupDel').style.display = d.orphans > 0 ? 'inline-block' : 'none';
+    } catch (e) { r.textContent = '❌ ' + e.message; }
+};
+window.deleteOldImages = async function() {
+    const r = document.getElementById('imgCleanupResult');
+    r.textContent = '⏳ جارٍ الحذف…';
+    try {
+        const d = await adminFetch('cleanup-images', 'POST', {});
+        r.textContent = `✅ حُذف ${d.deleted} ملف. المتبقي: ${d.inUse} صورة مستخدمة`;
+        document.getElementById('imgCleanupDel').style.display = 'none';
+    } catch (e) { r.textContent = '❌ ' + e.message; }
+};
+
 // ── Overview ──────────────────────────────────────────────────────────────────
 async function renderOverview(el) {
     if (!cachedStats) cachedStats = await adminFetch('stats');
@@ -325,7 +357,7 @@ async function renderOverview(el) {
     const PRIMARY = 'var(--color-primary)';
     const SUCCESS = 'var(--color-success)';
 
-    el.innerHTML = qualitySection(cachedQuality) + `
+    el.innerHTML = qualitySection(cachedQuality) + imagesCleanupSection() + `
         <div class="section-block">
             <div class="section-title">📡 عمليات المسح</div>
             <div class="kpi-grid">
