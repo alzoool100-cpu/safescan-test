@@ -23,6 +23,12 @@
         .bubble-label { font-size: 11px; font-weight: 700; opacity: .55; display: block; margin-bottom: 4px; letter-spacing: .04em; }
         @keyframes spin { to { transform: rotate(360deg); } }
 
+        /* ── WAQEN: ETA countdown ── */
+        .w-eta { border:1.5px solid #BFDBFE; background:#EFF6FF; color:#1E3A8A; border-radius:14px; padding:12px 14px; text-align:center; margin-bottom:12px; }
+        .w-eta strong { display:block; font-size:26px; letter-spacing:1px; margin:2px 0; font-variant-numeric:tabular-nums; }
+        .w-eta span { font-size:13px; }
+        html.dark-mode .w-eta { background:#172554; border-color:#1E40AF; color:#DBEAFE; }
+
         /* ── WAQEN: resolution confirmation ── */
         .w-resolve { border:1.5px solid var(--border-color); border-radius:14px; padding:14px; text-align:center; margin-bottom:16px; }
         .w-resolve p { margin:0 0 10px; font-weight:700; font-size:14px; }
@@ -62,6 +68,8 @@
     <div id="status" style="margin-bottom: 12px;"></div>
     <div id="messages" style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px;"></div>
     <!-- Visitor confirms the outcome: first real measure of resolved situations -->
+    <!-- Countdown when the owner says "on my way in X minutes" -->
+    <div id="etaBox" class="w-eta" style="display:none;"></div>
     <div id="resolveBox" class="w-resolve" style="display:none;"></div>
 
     <button class="btn btn-outline refresh-btn" onclick="loadMessages()" style="width: 100%; margin-bottom: 16px;">
@@ -150,6 +158,7 @@
             </div>`;
             isReplied = true;
             clearInterval(autoRefreshInterval);
+            if (!etaTimer) startEtaCountdown(data);
             statusDiv.innerHTML = '<div class="status-badge status-replied">✅ ' + (t('session_ended') || 'تم الرد - انتهت الجلسة') + '</div>';
         } else {
             isReplied = false;
@@ -201,6 +210,45 @@
 
         messagesDiv.innerHTML = html;
         renderResolveBox(data);
+    }
+
+    /* ── WAQEN: countdown for "جاي خلال X" replies ── */
+    let etaTimer = null;
+
+    function parseEtaMinutes(text) {
+        if (!text || text.indexOf('جاي') === -1) return null;
+        if (text.indexOf('دقيقتين') !== -1) return 2;
+        const normalized = text.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        const m = normalized.match(/(\d{1,2})\s*(دقائق|دقيقة)/);
+        return m ? parseInt(m[1], 10) : null;
+    }
+
+    function startEtaCountdown(data) {
+        const box = document.getElementById('etaBox');
+        const mins = parseEtaMinutes(data.owner_response);
+        if (!box || !mins) return;
+        // Start from the real reply time when known; otherwise from when this visitor first saw it
+        let startMs = data.owner_replied_at ? Date.parse(data.owner_replied_at) : NaN;
+        if (isNaN(startMs)) {
+            const key = 'waqen_eta_seen_' + sessionToken;
+            startMs = parseInt(sessionStorage.getItem(key) || '0', 10) || Date.now();
+            try { sessionStorage.setItem(key, String(startMs)); } catch (e) {}
+        }
+        const endMs = startMs + mins * 60000;
+        const tick = () => {
+            const left = Math.max(0, endMs - Date.now());
+            if (left <= 0) {
+                box.innerHTML = '<span>المفروض وصل صاحب السيارة الآن</span>';
+                clearInterval(etaTimer); etaTimer = null;
+                return;
+            }
+            const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+            box.innerHTML = '<span>صاحب السيارة في الطريق</span><strong>' + m + ':' + String(s).padStart(2, '0') + '</strong><span>الوقت المتوقع لوصوله</span>';
+        };
+        box.style.display = 'block';
+        tick();
+        if (etaTimer) clearInterval(etaTimer);
+        etaTimer = setInterval(tick, 1000);
     }
 
     /* ── WAQEN: "was it resolved?" + 3-level rating ── */

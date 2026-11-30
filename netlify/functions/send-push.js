@@ -1,5 +1,5 @@
 const { createClient } = require('@supabase/supabase-js');
-const { randomUUID } = require('crypto');
+const { randomUUID, createHash } = require('crypto');
 
 exports.handler = async (event) => {
   const headers = {
@@ -38,7 +38,11 @@ exports.handler = async (event) => {
     }
 
     // C3: use IP as fallback identifier so rate limits apply even without a fingerprint
-    const ip = (event.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ip = (event.headers['x-nf-client-connection-ip'] || (event.headers['x-forwarded-for'] || '').split(',')[0] || '').trim();
+    // The IP itself is never stored — only a salted one-way hash (privacy / PDPL)
+    const ipHash = ip
+      ? createHash('sha256').update((process.env.IP_HASH_SALT || process.env.SUPABASE_URL || 'waqen') + '|' + ip).digest('hex').slice(0, 32)
+      : null;
     const identifier = fingerprint || ip || 'unknown';
 
     // Block check: fingerprint-based only (owner blocks specific visitors)
@@ -61,15 +65,43 @@ exports.handler = async (event) => {
       return { statusCode: 200, headers, body: JSON.stringify({ error: 'rate_limited' }) };
     }
 
+    // Second layer: per-network limits, so changing the browser fingerprint does not bypass the limit.
+    // Limits are generous because many phones can share one mobile-carrier IP.
+    let ipColumnReady = false;
+    if (ipHash) {
+      const perSticker = await supabase.from('scan_logs')
+        .select('*', { count: 'exact', head: true })
+        .eq('sticker_id', sticker_id)
+        .eq('visitor_ip_hash', ipHash)
+        .gte('created_at', oneHourAgo);
+      if (!perSticker.error) {
+        ipColumnReady = true;
+        if ((perSticker.count || 0) >= 6) {
+          return { statusCode: 200, headers, body: JSON.stringify({ error: 'rate_limited' }) };
+        }
+        const allStickers = await supabase.from('scan_logs')
+          .select('*', { count: 'exact', head: true })
+          .eq('visitor_ip_hash', ipHash)
+          .gte('created_at', oneHourAgo);
+        if (!allStickers.error && (allStickers.count || 0) >= 20) {
+          return { statusCode: 200, headers, body: JSON.stringify({ error: 'rate_limited' }) };
+        }
+      }
+    }
+
     const sessionToken = randomUUID();
 
-    const { error: logError } = await supabase.from('scan_logs').insert([{
+    const newLog = {
       sticker_id,
       visitor_message: (message || '').substring(0, 500),
       session_token: sessionToken,
       status: 'pending',
       visitor_fingerprint: identifier,
-    }]);
+    };
+    // Only write the hash once the column exists, so sending never breaks before the migration
+    if (ipColumnReady && ipHash) newLog.visitor_ip_hash = ipHash;
+
+    const { error: logError } = await supabase.from('scan_logs').insert([newLog]);
 
     if (logError) {
       console.error('scan_logs insert error:', logError);

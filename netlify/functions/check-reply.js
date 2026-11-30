@@ -35,9 +35,21 @@ exports.handler = async (event) => {
       if (!rErr && r) resolution = r;
     } catch (e) {}
 
+    // Reply time (for the visitor's countdown); read separately for the same reason
+    let ownerRepliedAt = null;
+    try {
+      const { data: t, error: tErr } = await supabase
+        .from('scan_logs')
+        .select('owner_replied_at')
+        .eq('session_token', token)
+        .maybeSingle();
+      if (!tErr && t) ownerRepliedAt = t.owner_replied_at;
+    } catch (e) {}
+
     return { statusCode: 200, headers, body: JSON.stringify({
       visitor_resolved: resolution.visitor_resolved,
       visitor_rating: resolution.visitor_rating,
+      owner_replied_at: ownerRepliedAt,
       found: true,
       visitor_message: data.visitor_message,
       owner_response: data.owner_response || null,
