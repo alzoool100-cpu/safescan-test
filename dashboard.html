@@ -160,6 +160,9 @@
         /* ── Nav SVG icons ── */
         .nav-svg { width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin-bottom:2px; }
 
+        /* ── WAQEN: no accidental pull-to-refresh (it reloaded the page and jumped to Home) ── */
+        html, body { overscroll-behavior-y: contain; }
+
         /* ── WAQEN: quick replies + car status ── */
         .w-quick-replies { display:flex; gap:6px; overflow-x:auto; padding:8px 14px 0; background:var(--bg-card); border-top:1px solid var(--border-color); flex-shrink:0; }
         .w-chip { flex-shrink:0; border:1.5px solid var(--border-color); background:var(--bg-tag); color:var(--text-primary); border-radius:99px; padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer; font-family:inherit; touch-action:manipulation; white-space:nowrap; }
@@ -621,7 +624,9 @@
     }
     restoreAllSettings();
 
+    const RESTORABLE_PAGES = ['home','inbox','settings','account'];
     function switchPage(page) {
+        if (RESTORABLE_PAGES.includes(page)) { try { sessionStorage.setItem('waqen_page', page); } catch(e) {} }
         document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
         document.getElementById(page+'Page').classList.add('active');
         document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
@@ -740,6 +745,11 @@
         await loadMessages();
         loadHomeStats();
         loadMyStickers();
+        // Return the owner to the page they were on before a reload
+        try {
+            const lastPage = sessionStorage.getItem('waqen_page');
+            if (lastPage && lastPage !== 'home' && RESTORABLE_PAGES.includes(lastPage)) switchPage(lastPage);
+        } catch(e) {}
         setTimeout(setupRealtime, 3000);
         applyTranslations();
         setTimeout(checkInstallPrompt, 3000);
