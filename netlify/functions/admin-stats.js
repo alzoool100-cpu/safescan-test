@@ -146,6 +146,107 @@ exports.handler = async (event) => {
       };
     }
 
+    if (action === 'quality') {
+      // Service-quality metrics for the last 30 days, tied to the North Star (resolved situations)
+      const now = Date.now();
+      const since = new Date(now - 30 * 86400000).toISOString();
+      const QUICK = ['جاي خلال دقيقتين', 'جاي خلال 5 دقائق', 'جاي خلال 10 دقائق', 'شكراً على التنبيه، تم'];
+
+      // Newer columns may not exist yet: try the full select, then fall back
+      let rows = [];
+      let hasResolution = true, hasReplyTime = true;
+      const full = await supabase.from('scan_logs')
+        .select('created_at, status, owner_response, sticker_id, visitor_resolved, visitor_rating, owner_replied_at')
+        .gte('created_at', since).limit(5000);
+      if (!full.error) {
+        rows = full.data || [];
+      } else {
+        hasReplyTime = false;
+        const mid = await supabase.from('scan_logs')
+          .select('created_at, status, owner_response, sticker_id, visitor_resolved, visitor_rating')
+          .gte('created_at', since).limit(5000);
+        if (!mid.error) {
+          rows = mid.data || [];
+        } else {
+          hasResolution = false;
+          const base = await supabase.from('scan_logs')
+            .select('created_at, status, owner_response, sticker_id')
+            .gte('created_at', since).limit(5000);
+          if (base.error) throw base.error;
+          rows = base.data || [];
+        }
+      }
+
+      const [scansRes, statusRes] = await Promise.all([
+        supabase.from('audit_logs').select('*', { count: 'exact', head: true }).gte('scanned_at', since),
+        supabase.from('vehicles').select('id', { count: 'exact', head: true }).gt('status_until', new Date(now).toISOString()),
+      ]);
+
+      const total = rows.length;
+      const replied = rows.filter(r => (r.owner_response || '').trim() !== '');
+      const quickCount = replied.filter(r => QUICK.includes((r.owner_response || '').trim())).length;
+      const unanswered10 = rows.filter(r =>
+        (r.owner_response || '').trim() === '' && now - Date.parse(r.created_at) > 10 * 60000).length;
+
+      // Reply time (minutes) — only for messages replied after the reply-time column existed
+      const replyMins = replied
+        .filter(r => r.owner_replied_at)
+        .map(r => (Date.parse(r.owner_replied_at) - Date.parse(r.created_at)) / 60000)
+        .filter(m => m >= 0)
+        .sort((a, b) => a - b);
+      const median = replyMins.length
+        ? (replyMins.length % 2
+            ? replyMins[(replyMins.length - 1) / 2]
+            : (replyMins[replyMins.length / 2 - 1] + replyMins[replyMins.length / 2]) / 2)
+        : null;
+      const within10 = replyMins.filter(m => m <= 10).length;
+
+      const resYes = rows.filter(r => r.visitor_resolved === true).length;
+      const resNo = rows.filter(r => r.visitor_resolved === false).length;
+      const ratings = rows.map(r => r.visitor_rating).filter(v => v === 1 || v === 2 || v === 3);
+      const ratingAvg = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
+
+      const activeOwners = new Set(replied.map(r => r.sticker_id).filter(Boolean)).size;
+      const scans30 = scansRes.count || 0;
+
+      return {
+        statusCode: 200,
+        headers: H,
+        body: JSON.stringify({
+          windowDays: 30,
+          flags: { hasResolution, hasReplyTime, hasStatus: !statusRes.error },
+          resolvedConfirmed: resYes,
+          messages: total,
+          replied: replied.length,
+          replyRate: total ? replied.length / total : null,
+          unanswered10,
+          reply: {
+            measured: replyMins.length,
+            medianMinutes: median,
+            within10Rate: replyMins.length ? within10 / replyMins.length : null,
+          },
+          resolution: {
+            answered: resYes + resNo,
+            yes: resYes,
+            no: resNo,
+            rate: (resYes + resNo) ? resYes / (resYes + resNo) : null,
+          },
+          rating: {
+            count: ratings.length,
+            avg: ratingAvg,
+            good: ratings.filter(v => v === 3).length,
+            ok: ratings.filter(v => v === 2).length,
+            bad: ratings.filter(v => v === 1).length,
+          },
+          scanToMessage: scans30 ? total / scans30 : null,
+          scans30,
+          quickReplyShare: replied.length ? quickCount / replied.length : null,
+          activeStatusesNow: statusRes.error ? null : (statusRes.count || 0),
+          activeOwners,
+        }),
+      };
+    }
+
     if (action === 'users') {
       // profiles has no created_at — select without it, order by id
       const { data, error } = await supabase
