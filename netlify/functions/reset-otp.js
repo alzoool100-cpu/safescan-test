@@ -71,7 +71,7 @@ exports.handler = async (event) => {
         app_id: process.env.ONESIGNAL_APP_ID,
         target_channel: 'push',
         ...targeting,
-        headings: { en: '🔐 SafeScan', ar: '🔐 SafeScan' },
+        headings: { en: '🔐 WAQEN', ar: '🔐 واجن' },
         contents: { en: pushBody, ar: pushBody },
         priority: 10,
         android_visibility: 1,

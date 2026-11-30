@@ -22,6 +22,16 @@
         .refresh-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
         .bubble-label { font-size: 11px; font-weight: 700; opacity: .55; display: block; margin-bottom: 4px; letter-spacing: .04em; }
         @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── WAQEN: resolution confirmation ── */
+        .w-resolve { border:1.5px solid var(--border-color); border-radius:14px; padding:14px; text-align:center; margin-bottom:16px; }
+        .w-resolve p { margin:0 0 10px; font-weight:700; font-size:14px; }
+        .w-resolve small { display:block; color:var(--text-muted); font-size:12px; margin-top:6px; line-height:1.6; }
+        .w-resolve-row { display:flex; gap:8px; justify-content:center; }
+        .w-resolve-btn { flex:1; max-width:160px; border:1.5px solid var(--border-color); background:var(--bg-tag, transparent); color:var(--text-primary); border-radius:12px; padding:10px 8px; font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; }
+        .w-resolve-yes { background:#ECFDF5; border-color:#A7F3D0; color:#065F46; }
+        .w-rate-btn { font-size:26px; background:none; border:1.5px solid var(--border-color); border-radius:12px; padding:6px 14px; cursor:pointer; }
+        html.dark-mode .w-resolve-yes { background:#064E3B; border-color:#065F46; color:#D1FAE5; }
     </style>
 </head>
 <body>
@@ -44,13 +54,15 @@
         <span class="logo-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </span>
-        <span class="logo-text">SafeScan</span>
+        <span class="logo-text">WAQEN</span>
     </div>
 
     <h2 data-key="chat_title" style="margin: 8px 0 4px;">محادثة مؤقتة</h2>
 
     <div id="status" style="margin-bottom: 12px;"></div>
     <div id="messages" style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px;"></div>
+    <!-- Visitor confirms the outcome: first real measure of resolved situations -->
+    <div id="resolveBox" class="w-resolve" style="display:none;"></div>
 
     <button class="btn btn-outline refresh-btn" onclick="loadMessages()" style="width: 100%; margin-bottom: 16px;">
         <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -188,6 +200,67 @@
         }
 
         messagesDiv.innerHTML = html;
+        renderResolveBox(data);
+    }
+
+    /* ── WAQEN: "was it resolved?" + 3-level rating ── */
+    let resolveState = null; // null | 'asked' | 'yes' | 'no' | 'rated'
+
+    async function postResolution(payload) {
+        try {
+            const res = await fetch('/.netlify/functions/resolve-case', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(Object.assign({ token: sessionToken }, payload))
+            });
+            const json = await res.json();
+            return !!json.ok;
+        } catch (e) { return false; }
+    }
+
+    function renderResolveBox(data) {
+        const box = document.getElementById('resolveBox');
+        if (!box || !data) return;
+        if (resolveState === null) {
+            if (data.visitor_rating) resolveState = 'rated';
+            else if (data.visitor_resolved === true) resolveState = 'yes';
+            else if (data.visitor_resolved === false) resolveState = 'no';
+            else resolveState = 'asked';
+        }
+        if (resolveState === 'asked') {
+            box.innerHTML = '<p>هل انحلت المشكلة؟</p>' +
+                '<div class="w-resolve-row">' +
+                '<button class="w-resolve-btn w-resolve-yes" onclick="answerResolved(true)">✅ نعم، انحلت</button>' +
+                '<button class="w-resolve-btn" onclick="answerResolved(false)">لسه</button>' +
+                '</div>';
+        } else if (resolveState === 'yes') {
+            box.innerHTML = '<p>كيف كانت التجربة؟</p>' +
+                '<div class="w-resolve-row">' +
+                '<button class="w-rate-btn" onclick="rateCase(3)" aria-label="ممتازة">😊</button>' +
+                '<button class="w-rate-btn" onclick="rateCase(2)" aria-label="مقبولة">😐</button>' +
+                '<button class="w-rate-btn" onclick="rateCase(1)" aria-label="سيئة">😠</button>' +
+                '</div>';
+        } else if (resolveState === 'no') {
+            box.innerHTML = '<p>نأسف على التأخير</p>' +
+                '<small>صاحب السيارة لم يصل بعد. تقدر تنتظر رده هنا، وإذا كان الأمر طارئاً اتصل بالجهات الرسمية: 911</small>' +
+                '<div class="w-resolve-row" style="margin-top:10px;"><button class="w-resolve-btn w-resolve-yes" onclick="answerResolved(true)">✅ انحلت الآن</button></div>';
+        } else if (resolveState === 'rated') {
+            box.innerHTML = '<p>شكراً لك 🌿</p><small>تقييمك يساعدنا نحسّن التجربة للجميع</small>';
+        }
+        box.style.display = 'block';
+    }
+
+    async function answerResolved(yes) {
+        const ok = await postResolution({ resolved: yes });
+        if (!ok) return;
+        resolveState = yes ? 'yes' : 'no';
+        renderResolveBox({});
+    }
+
+    async function rateCase(r) {
+        const ok = await postResolution({ rating: r });
+        if (!ok) return;
+        resolveState = 'rated';
+        renderResolveBox({});
     }
 
     function escapeHtml(text) {
