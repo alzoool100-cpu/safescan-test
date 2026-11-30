@@ -128,6 +128,7 @@
 const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentTab = 'overview';
 let cachedStats = null;
+let cachedQuality = null;
 
 // Dark mode
 if (localStorage.getItem('darkMode') === 'true') {
@@ -171,6 +172,7 @@ window.switchTab = function(tab) {
 
 function refresh() {
     cachedStats = null;
+    cachedQuality = null;
     loadTab(currentTab);
 }
 
@@ -258,9 +260,60 @@ function trend(curr, prev) {
     return `<span style="color:${col};font-weight:700">${word} ${Math.abs(p)}%</span> مقارنةً بالفترة السابقة`;
 }
 
+// ── Service quality (North Star) ─────────────────────────────────────────────
+function qPct(v) { return v === null || v === undefined ? '—' : Math.round(v * 100) + '%'; }
+function qMin(v) {
+    if (v === null || v === undefined) return '—';
+    if (v < 1) return 'أقل من دقيقة';
+    if (v < 60) return Math.round(v) + ' د';
+    return (v / 60).toFixed(1) + ' س';
+}
+function qualitySection(q) {
+    if (!q) {
+        return `<div class="section-block"><div class="section-title">⭐ جودة الخدمة</div>
+            <p style="color:var(--text-muted);font-size:0.85rem">تعذّر تحميل مؤشرات الجودة.</p></div>`;
+    }
+    const notes = [];
+    if (!q.flags.hasResolution) notes.push('أعمدة تأكيد الحل غير موجودة بعد في قاعدة البيانات.');
+    if (!q.flags.hasReplyTime) notes.push('زمن الرد يحتاج تشغيل ملف 2026-11-30b_owner_replied_at.sql، ويبدأ القياس من لحظة تشغيله.');
+    if (q.flags.hasReplyTime && q.reply.measured === 0) notes.push('زمن الرد يُقاس للردود الجديدة فقط، ولا توجد ردود مقاسة بعد.');
+    const r = q.rating;
+    const ratingText = r.count
+        ? `😊 ${r.good} · 😐 ${r.ok} · 😠 ${r.bad} (المتوسط ${r.avg.toFixed(1)} من 3)`
+        : 'لا توجد تقييمات بعد';
+    return `
+        <div class="section-block">
+            <div class="section-title">⭐ جودة الخدمة — آخر ${q.windowDays} يوماً</div>
+            <div class="kpi-grid">
+                ${kpiCard(q.resolvedConfirmed, '✅ مواقف حُلّت (النجم الشمالي)', null)}
+                ${kpiCard(qPct(q.resolution.rate), 'نسبة الحل المؤكد', null)}
+                ${kpiCard(qMin(q.reply.medianMinutes), 'وسيط زمن الرد', null)}
+                ${kpiCard(qPct(q.reply.within10Rate), 'ردود خلال 10 دقائق (البوابة A)', null)}
+                ${kpiCard(qPct(q.replyRate), 'نسبة الرسائل التي رُدّ عليها', null)}
+                ${kpiCard(q.unanswered10, '⚠️ بلا رد بعد 10 دقائق', null)}
+            </div>
+            <div class="kpi-grid" style="margin-top:10px">
+                ${kpiCard(qPct(q.scanToMessage), 'من المسح إلى رسالة', null)}
+                ${kpiCard(qPct(q.quickReplyShare), 'ردود بالأزرار الجاهزة', null)}
+                ${kpiCard(q.activeStatusesNow === null ? '—' : q.activeStatusesNow, 'حالات سيارة فعّالة الآن', null)}
+                ${kpiCard(q.activeOwners, 'ملصقات ردّ ملاكها', null)}
+            </div>
+            <div class="summary-card" style="margin-top:10px">
+                <div class="summary-hdr"><span class="summary-icon">🧭</span>كيف تقرأ هذه الأرقام</div>
+                <p class="summary-text">
+                    من ${q.messages} رسالة: رُدّ على ${q.replied}، وأجاب ${q.resolution.answered} زائراً عن سؤال "هل انحلت؟" (نعم ${q.resolution.yes} · لسه ${q.resolution.no}).<br>
+                    التقييم: ${ratingText}.<br>
+                    الرسائل بلا رد بعد 10 دقائق هي الحالات التي كان سلّم التصعيد سيخدمها.
+                    ${notes.length ? '<br><span style="color:var(--text-muted)">' + notes.join(' ') + '</span>' : ''}
+                </p>
+            </div>
+        </div>`;
+}
+
 // ── Overview ──────────────────────────────────────────────────────────────────
 async function renderOverview(el) {
     if (!cachedStats) cachedStats = await adminFetch('stats');
+    if (!cachedQuality) { try { cachedQuality = await adminFetch('quality'); } catch (e) { cachedQuality = null; } }
     const { scans, messages, stickers, users, charts } = cachedStats;
 
     const respRate  = messages.total  > 0 ? Math.round(messages.replied  / messages.total  * 100) : 0;
@@ -272,7 +325,7 @@ async function renderOverview(el) {
     const PRIMARY = 'var(--color-primary)';
     const SUCCESS = 'var(--color-success)';
 
-    el.innerHTML = `
+    el.innerHTML = qualitySection(cachedQuality) + `
         <div class="section-block">
             <div class="section-title">📡 عمليات المسح</div>
             <div class="kpi-grid">
